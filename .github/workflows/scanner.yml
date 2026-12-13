@@ -1,0 +1,56 @@
+name: Scanner
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"   # every 15 min, off the busy top of the hour
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "Only send a Discord test message"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trading-state      # shared with Manage Trade so state.json is never written twice at once
+  cancel-in-progress: false
+  queue: max                # do not let a new scan cancel a queued trade log
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}   # latest commit, not the one from when the run was queued
+      - uses: actions/setup-python@v6
+        id: py
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v5          # restoring a built venv is faster than pip install
+        id: venv
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.txt') }}
+      - if: steps.venv.outputs.cache-hit != 'true'
+        run: python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+      - name: Scan
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          CRYPTOPANIC_TOKEN: ${{ secrets.CRYPTOPANIC_TOKEN }}
+        run: .venv/bin/python src/main.py ${{ inputs.test_alert && '--test-alert' || '' }}
+      - name: Commit state
+        if: always()
+        run: |
+          git diff --quiet -- state.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: update state [skip ci]" -- state.json
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 3
+          done
+          exit 1
