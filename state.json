@@ -4,5 +4,6 @@
   "entry_price": null,
   "quantity": null,
   "entry_time": null,
-  "last_alert_hash": null
+  "last_alert_hash": null,
+  "heartbeat": "2026-12-13"
 }
