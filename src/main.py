@@ -1,4 +1,7 @@
-"""One scan: watch the open position, or look for a new spot buy."""
+"""One scan: watch the open position, or look for a new spot buy.
+
+A delivered BUY alert opens the position in state.json; a delivered exit alert closes it.
+"""
 import argparse
 import hashlib
 import sys
@@ -49,6 +52,31 @@ def sell_reasons(st: dict, frames: dict, price: float, raw_1h, cats: list) -> tu
     return reasons, high
 
 
+def open_position(st: dict, symbol: str, price: float, quantity: float, sig, now: float) -> None:
+    """Assume the BUY alert was taken and start watching it."""
+    clear_position(st)
+    st.update(status="IN_POSITION", symbol=symbol, entry_price=round(price, 2), quantity=quantity,
+              entry_time=store.iso(now), stop_loss=round(sig.stop, 2), tp1=round(sig.tp1, 2),
+              tp2=round(sig.tp2, 2), auto_entry=True)
+
+
+def clear_position(st: dict) -> None:
+    for key in ("stop_loss", "tp1", "tp2", "auto_entry", "error_alert", "news_warning"):
+        st.pop(key, None)
+    st.update(status="FLAT", symbol=None, entry_price=None, quantity=None, entry_time=None,
+              last_alert_hash=None)
+
+
+def close_position(st: dict, reason: str, price: float, now: float) -> None:
+    """Back to FLAT. Call only after the exit alert was delivered."""
+    digest = hashlib.sha256(f"{st['entry_time']}|{reason}".encode()).hexdigest()[:16]
+    st["last_exit"] = {"symbol": st["symbol"], "reason": reason, "price": round(price, 2),
+                       "time": store.iso(now)}
+    clear_position(st)
+    st.update(last_alert_hash=digest, last_exit_time=store.iso(now))  # starts the buy cooldown
+    print(f"Position closed ({reason}); state is FLAT")
+
+
 def watch_position(st: dict, market, cats: list, now: float) -> None:
     symbol, entry, qty = st["symbol"], st["entry_price"], st["quantity"]
     frames, price, raw_1h = market.market_snapshot(symbol)
@@ -67,38 +95,38 @@ def watch_position(st: dict, market, cats: list, now: float) -> None:
     held = (now - store.ts(st["entry_time"])) / 3600
     base_fields = [("Price", f"{price:,.2f}", True), ("Entry", f"{entry:,.2f}", True),
                    ("Unrealized P&L", pnl_text, True), ("Held", f"{held:.1f}h", True)]
+    closing = "The bot has reset to FLAT and will not alert on this trade again."
 
+    # Order matters: danger first, then profit, then the time limit.
     reasons, high = sell_reasons(st, frames, price, raw_1h, cats)
     if reasons:
-        key = "|".join([st["entry_time"]] + sorted(r.split()[0] for r in reasons)
-                       + sorted(c.headline.title for c in high))
-        digest = hashlib.sha256(key.encode()).hexdigest()[:16]
-        stale = now - store.ts(st.get("last_alert_time")) >= config.SELL_REALERT_MINUTES * 60
-        if digest != st["last_alert_hash"] or stale:
-            fields = base_fields + [("Reasons", "\n".join(reasons), False)]
-            if high:
-                fields.append(("Headlines", notifier.headline_lines(high), False))
-            sent = notifier.send(
-                f"🚨 SELL NOW — Negative Catalyst / Breakdown on Active [{symbol}] Position",
-                "Check Binance: cancel any open OCO, then sell. If the OCO already filled, "
-                "just log EXIT_TRADE.", notifier.RED, fields, everyone=True)
-            if not sent:
-                raise RuntimeError("SELL NOW alert could not be delivered")
-            st.update(last_alert_hash=digest, last_alert_time=store.iso(now))
+        fields = base_fields + [("Reasons", "\n".join(reasons), False)]
+        if high:
+            fields.append(("Headlines", notifier.headline_lines(high), False))
+        sent = notifier.send(
+            f"🚨 SELL NOW — Negative Catalyst / Breakdown on Active [{symbol}] Position",
+            "Check Binance: cancel any open OCO, then sell. If the OCO already filled, "
+            f"there is nothing to do.\n**{closing}**", notifier.RED, fields, everyone=True)
+        if not sent:
+            raise RuntimeError("SELL NOW alert could not be delivered")
+        close_position(st, "; ".join(reasons), price, now)
         return
 
     since = raw_1h[raw_1h["open_time"] / 1000 >= store.ts(st["entry_time"])]
     best = max([price] + since["high"].tolist())
-    if st.get("tp1") and best >= st["tp1"] and not st.get("tp1_alerted"):
-        if notifier.send(f"🎯 TP1 reached — {symbol}",
-                         "If your OCO filled, log EXIT_TRADE. Otherwise consider taking profit.",
-                         notifier.GREEN, base_fields):
-            st["tp1_alerted"] = True
-    if held >= config.MAX_HOLD_HOURS and now - store.ts(st.get("time_alert")) >= config.TIME_REALERT_HOURS * 3600:
-        if notifier.send(f"⏰ {config.MAX_HOLD_HOURS}h limit — exit {symbol}",
-                         "The swing window is over. Cancel the OCO and sell.", notifier.ORANGE, base_fields):
-            st["time_alert"] = store.iso(now)
-    print(f"Holding {symbol} @ {entry:,.2f}, price {price:,.2f}, {pnl_text}")
+    if st.get("tp1") and best >= st["tp1"]:
+        if not notifier.send(f"🎯 TP1 reached — {symbol}",
+                             f"If your OCO has not filled, take profit now.\n**{closing}**",
+                             notifier.GREEN, base_fields):
+            raise RuntimeError("TP1 alert could not be delivered")
+        close_position(st, "TP1", price, now)
+    elif held >= config.MAX_HOLD_HOURS:
+        if not notifier.send(f"⏰ {config.MAX_HOLD_HOURS}h limit — exit {symbol}",
+                             f"Cancel the OCO and sell.\n**{closing}**", notifier.ORANGE, base_fields):
+            raise RuntimeError("time-limit alert could not be delivered")
+        close_position(st, "time limit", price, now)
+    else:
+        print(f"Holding {symbol} @ {entry:,.2f}, price {price:,.2f}, {pnl_text}")
 
 
 def look_for_buy(st: dict, market, cats: list, sources_ok: int, fng, now: float) -> None:
@@ -138,6 +166,7 @@ def look_for_buy(st: dict, market, cats: list, sources_ok: int, fng, now: float)
             raise RuntimeError("BUY alert could not be delivered")
         st["last_signal"] = {"symbol": symbol, "time": store.iso(now), "entry": round(sig.entry, 2),
                              "stop": round(sig.stop, 2), "tp1": round(sig.tp1, 2), "tp2": round(sig.tp2, 2)}
+        open_position(st, symbol, price, plan.quantity, sig, now)
         return
 
 
@@ -152,7 +181,7 @@ def run(market=None, now: float | None = None) -> int:
         cats = sentiment.catalysts(headlines, now)
         if st["status"] == "IN_POSITION":
             watch_position(st, market, cats, now)
-            if not sources_ok and now - store.ts(st.get("news_warning")) >= 6 * 3600:
+            if st["status"] == "IN_POSITION" and not sources_ok and now - store.ts(st.get("news_warning")) >= 6 * 3600:
                 if notifier.send("⚠️ News feeds unreachable",
                                  "Price stops are still checked, but news is not.", notifier.ORANGE):
                     st["news_warning"] = store.iso(now)
