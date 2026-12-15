@@ -5,7 +5,7 @@ import pandas as pd
 
 import config
 
-INTERVAL_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}
+INTERVAL_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000}
 COLUMNS = ["open_time", "open", "high", "low", "close", "volume", "close_time"]
 
 
@@ -63,10 +63,10 @@ class BinanceData:
             df = self.klines(symbol, tf, n + 1)
             if df.empty:
                 raise RuntimeError(f"Empty {tf} data for {symbol}")
+            if now_ms - int(df["close_time"].iloc[-1]) > 2 * INTERVAL_MS[tf]:
+                raise RuntimeError(f"Stale {tf} data for {symbol}")
             if tf == "1h":
                 raw_1h, price = df, float(df["close"].iloc[-1])
-                if now_ms - int(df["close_time"].iloc[-1]) > 2 * INTERVAL_MS["1h"]:
-                    raise RuntimeError(f"Stale 1h data for {symbol}")
             frames[tf] = closed_only(df, now_ms).tail(n).reset_index(drop=True)
         return frames, price, raw_1h
 

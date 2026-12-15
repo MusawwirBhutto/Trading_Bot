@@ -6,7 +6,15 @@ import requests
 import config
 
 GREEN, RED, ORANGE, BLUE = 0x2ECC71, 0xE74C3C, 0xE67E22, 0x3498DB
-BASE = {"BTC/USDT": "BTC", "ETH/USDT": "ETH"}
+
+
+def fmt_price(price: float) -> str:
+    """Adaptive precision so ADA/SUI alerts are not rounded to useless 2 decimals."""
+    if price >= 1_000:
+        return f"{price:,.2f}"
+    if price >= 1:
+        return f"{price:,.4f}"
+    return f"{price:,.6f}"
 
 
 def send(title: str, description: str = "", color: int = BLUE, fields=None, everyone: bool = False) -> bool:
@@ -44,26 +52,27 @@ def headline_lines(cats, limit: int = 4) -> str:
 
 
 def buy_alert(sig, plan, fng) -> bool:
-    coin = BASE[sig.symbol]
+    coin = sig.symbol.split("/")[0]
+    chase = sig.entry + 0.25 * (sig.entry - sig.stop)
     stop_limit = sig.stop * 0.998
     fields = [
-        ("Entry (approx.)", f"{sig.entry:,.2f}", True),
-        ("Stop-Loss", f"{sig.stop:,.2f} ({sig.stop / sig.entry - 1:+.2%})", True),
-        ("Max hold", f"{config.MAX_HOLD_HOURS}h", True),
-        ("TP1", f"{sig.tp1:,.2f} ({sig.tp1 / sig.entry - 1:+.2%})", True),
-        ("TP2", f"{sig.tp2:,.2f} ({sig.tp2 / sig.entry - 1:+.2%})", True),
-        ("R:R to TP1", f"1:{plan.rr_gross:.2f} gross, 1:{plan.rr_net:.2f} after fees", True),
-        ("Buy", f"**{plan.quantity:.5f} {coin}** (~{plan.cost:.2f} USDT)", True),
-        ("Sell quantity", f"{plan.sell_quantity:.5f} {coin}", True),
+        ("Entry (approx.)", fmt_price(sig.entry), True),
+        ("Stop-Loss (2x 4H ATR)", f"{fmt_price(sig.stop)} ({sig.stop / sig.entry - 1:+.2%})", True),
+        ("Take Profit (2R)", f"{fmt_price(sig.tp1)} ({sig.tp1 / sig.entry - 1:+.2%})", True),
+        ("R:R", f"1:{plan.rr_gross:.2f} gross, 1:{plan.rr_net:.2f} after fees", True),
+        ("Buy", f"**{plan.quantity:.8g} {coin}** (~{plan.cost:.2f} USDT)", True),
+        ("Sell quantity", f"{plan.sell_quantity:.8g} {coin}", True),
         ("Est. fees (round trip)", f"{plan.fees_tp1:.3f} USDT", True),
-        ("Net P&L", f"Stop {plan.pnl_stop:+.2f} · TP1 {plan.pnl_tp1:+.2f} · TP2 {plan.pnl_tp2:+.2f} USDT", False),
+        ("Net P&L", f"Stop {plan.pnl_stop:+.2f} · Target {plan.pnl_tp1:+.2f} USDT", False),
         ("Place this OCO sell right after buying",
-         f"Qty `{plan.sell_quantity:.5f}` · Limit (TP1) `{sig.tp1:.2f}` · Stop trigger `{sig.stop:.2f}` · "
-         f"Stop limit `{stop_limit:.2f}`", False),
+         f"Qty `{plan.sell_quantity:.8g}` · Limit (2R) `{fmt_price(sig.tp1)}` · "
+         f"Stop trigger `{fmt_price(sig.stop)}` · Stop limit `{fmt_price(stop_limit)}`", False),
         ("Why", f"{sig.setup}\n{sig.trigger}\n" + "\n".join(sig.notes), False),
-        ("Levels", " · ".join(f"{k} {v:,.0f}" for k, v in sig.levels.items()), False),
+        ("Levels", " · ".join(f"{k} {fmt_price(v)}" for k, v in sig.levels.items()), False),
+        ("7-day momentum score", f"{sig.score:+.2%}", True),
+        ("Hold", "Until stop-loss or the 2R target is hit (no time cap)", True),
         ("Fear & Greed", f"{fng[0]} ({fng[1]})" if fng else "unavailable", True),
     ]
     desc = (f"Bias: **{sig.bias}**. Skip it if price has already moved above "
-            f"{sig.entry + 0.25 * (sig.entry - sig.stop):,.2f}.\nThen log it: Actions → Manage Trade → ENTER_TRADE.")
+            f"{fmt_price(chase)}.\nThen log it: Actions → Manage Trade → ENTER_TRADE.")
     return send(f"🟢 SPOT BUY — {sig.symbol}", desc, GREEN, fields)

@@ -5,7 +5,7 @@ on:
     inputs:
       symbol:
         type: choice
-        options: [BTC/USDT, ETH/USDT]
+        options: [BTC/USDT, ETH/USDT, SOL/USDT, LINK/USDT, AVAX/USDT, ADA/USDT, NEAR/USDT, SUI/USDT]
         default: BTC/USDT
       days:
         type: string

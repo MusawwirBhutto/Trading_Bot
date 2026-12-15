@@ -6,7 +6,7 @@ import time
 import config
 import notifier
 import state as store
-from strategy import net_pnl, sellable_quantity
+from strategy import floor_step, net_pnl, sellable_quantity
 
 
 class TradeError(ValueError):
@@ -36,7 +36,7 @@ def apply(st: dict, action: str, symbol: str, price: float, usdt: float | None,
         if usdt is None:
             raise TradeError("usdt_amount is required for ENTER_TRADE")
         filters = config.FILTERS[symbol]
-        quantity = round(int(usdt / price / filters["step"] + 1e-6) * filters["step"], 8)
+        quantity = floor_step(usdt / price, filters["step"])
         if quantity * price < filters["min_notional"]:
             raise TradeError(f"order is below the {filters['min_notional']} USDT minimum")
         sig = st.get("last_signal") or {}
@@ -49,10 +49,10 @@ def apply(st: dict, action: str, symbol: str, price: float, usdt: float | None,
                   stop_loss=sig["stop"] if fresh else None, tp1=sig["tp1"] if fresh else None,
                   tp2=sig["tp2"] if fresh else None)
         sellable = sellable_quantity(quantity, filters["step"])
-        levels = (f"Stop {st['stop_loss']:,.2f} · TP1 {st['tp1']:,.2f} · TP2 {st['tp2']:,.2f}" if fresh
-                  else "No recent signal: the next scan sets an ATR-based stop and targets.")
-        return (f"Logged BUY {quantity:.5f} {symbol.split('/')[0]} @ {price:,.2f}. "
-                f"Sellable about {sellable:.5f}.\n{levels}")
+        levels = (f"Stop {st['stop_loss']:,.6g} · Target {st['tp1']:,.6g}" if fresh
+                  else "No recent signal: the next scan sets a 4H ATR stop and a 2R target.")
+        return (f"Logged BUY {quantity:.8g} {symbol.split('/')[0]} @ {price:,.6g}. "
+                f"Sellable about {sellable:.8g}.\n{levels}")
 
     if action == "EXIT_TRADE":
         if st["status"] != "IN_POSITION":
