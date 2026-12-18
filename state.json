@@ -1,9 +1,21 @@
 {
-  "status": "FLAT",
-  "symbol": null,
-  "entry_price": null,
-  "quantity": null,
-  "entry_time": null,
+  "status": "IN_POSITION",
+  "symbol": "AVAX/USDT",
+  "entry_price": 6.052,
+  "quantity": 2.97,
+  "entry_time": "2026-12-18T22:29:12+00:00",
   "last_alert_hash": null,
-  "heartbeat": "2026-12-18"
+  "heartbeat": "2026-12-18",
+  "last_signal": {
+    "symbol": "AVAX/USDT",
+    "time": "2026-12-18T22:29:12+00:00",
+    "entry": 6.052,
+    "stop": 5.806,
+    "tp1": 6.544,
+    "tp2": 6.544
+  },
+  "stop_loss": 5.806,
+  "tp1": 6.544,
+  "tp2": 6.544,
+  "auto_entry": true
 }
