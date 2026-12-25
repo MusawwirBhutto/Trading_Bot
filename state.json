@@ -1,10 +1,10 @@
 {
-  "status": "IN_POSITION",
-  "symbol": "ADA/USDT",
-  "entry_price": 0.1332,
-  "quantity": 135.1,
-  "entry_time": "2026-12-24T16:47:44+00:00",
-  "last_alert_hash": null,
+  "status": "FLAT",
+  "symbol": null,
+  "entry_price": null,
+  "quantity": null,
+  "entry_time": null,
+  "last_alert_hash": "fb68a8a092a99491",
   "heartbeat": "2026-12-25",
   "last_signal": {
     "symbol": "ADA/USDT",
@@ -15,14 +15,10 @@
     "tp2": 0.1482
   },
   "last_exit": {
-    "symbol": "AVAX/USDT",
-    "reason": "Price 5.7690 is at/below stop-loss 5.8060",
-    "price": 5.769,
-    "time": "2026-12-21T17:07:49+00:00"
+    "symbol": "ADA/USDT",
+    "reason": "High-severity news: exchange hack",
+    "price": 0.1299,
+    "time": "2026-12-25T16:27:14+00:00"
   },
-  "last_exit_time": "2026-12-21T17:07:49+00:00",
-  "stop_loss": 0.1257,
-  "tp1": 0.1482,
-  "tp2": 0.1482,
-  "auto_entry": true
+  "last_exit_time": "2026-12-25T16:27:14+00:00"
 }
