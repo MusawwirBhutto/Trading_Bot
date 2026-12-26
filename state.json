@@ -1,18 +1,18 @@
 {
-  "status": "FLAT",
-  "symbol": null,
-  "entry_price": null,
-  "quantity": null,
-  "entry_time": null,
-  "last_alert_hash": "fb68a8a092a99491",
+  "status": "IN_POSITION",
+  "symbol": "LINK/USDT",
+  "entry_price": 7.857,
+  "quantity": 2.29,
+  "entry_time": "2026-12-26T19:03:08+00:00",
+  "last_alert_hash": null,
   "heartbeat": "2026-12-26",
   "last_signal": {
-    "symbol": "ADA/USDT",
-    "time": "2026-12-24T16:47:44+00:00",
-    "entry": 0.1332,
-    "stop": 0.1257,
-    "tp1": 0.1482,
-    "tp2": 0.1482
+    "symbol": "LINK/USDT",
+    "time": "2026-12-26T19:03:08+00:00",
+    "entry": 7.857,
+    "stop": 7.557,
+    "tp1": 8.457,
+    "tp2": 8.457
   },
   "last_exit": {
     "symbol": "ADA/USDT",
@@ -20,5 +20,9 @@
     "price": 0.1299,
     "time": "2026-12-25T16:27:14+00:00"
   },
-  "last_exit_time": "2026-12-25T16:27:14+00:00"
+  "last_exit_time": "2026-12-25T16:27:14+00:00",
+  "stop_loss": 7.557,
+  "tp1": 8.457,
+  "tp2": 8.457,
+  "auto_entry": true
 }
